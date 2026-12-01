@@ -1055,7 +1055,9 @@ fn save_note_file(app: &AppRef, id: i64, parent: &gtk::Window, ask_location: boo
     let bytes = if as_text {
         text.into_bytes()
     } else {
+        let origin = { app.borrow().store.get(id).ok().flatten().map(|note| (note.id, note.created_at)) };
         notefile::encode(&notefile::NoteFile {
+            origin,
             color,
             font,
             formats,
@@ -1068,7 +1070,7 @@ fn save_note_file(app: &AppRef, id: i64, parent: &gtk::Window, ask_location: boo
     }
 }
 
-/// Opens a `.stickynote` file as a new note in this instance.
+/// Opens a `.stickynote` file: shows the original note if it still exists, otherwise imports a copy.
 pub fn import_note_file(app: &AppRef, path: &std::path::Path) {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -1084,6 +1086,14 @@ pub fn import_note_file(app: &AppRef, path: &std::path::Path) {
             return;
         }
     };
+    // The file belongs to a note that still exists here: open that note instead of copying it.
+    if let Some((origin_id, created_at)) = file.origin {
+        let existing = { app.borrow().store.get(origin_id).ok().flatten() };
+        if existing.is_some_and(|note| note.created_at == created_at) {
+            show_note(app, origin_id);
+            return;
+        }
+    }
     let (now, id) = {
         let state = app.borrow();
         let now = state.now_secs();

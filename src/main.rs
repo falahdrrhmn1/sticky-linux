@@ -57,6 +57,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if gapp.is_remote() {
+        if autostart && files.is_empty() {
+            // Already running (e.g. started twice at login): nothing to show.
+            return ExitCode::SUCCESS;
+        }
         if !files.is_empty() {
             let gfiles: Vec<gtk::gio::File> = files.iter().map(gtk::gio::File::for_path).collect();
             gapp.open(&gfiles, "");
