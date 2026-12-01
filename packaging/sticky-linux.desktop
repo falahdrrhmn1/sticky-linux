@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sticky Linux
+GenericName=Sticky Notes
+Comment=Sticky notes inspired by macOS Stickies
+Exec=__EXEC__ %F
+Icon=sticky-linux
+Terminal=false
+Categories=Utility;Office;
+MimeType=application/x-sticky-linux;
+StartupNotify=false

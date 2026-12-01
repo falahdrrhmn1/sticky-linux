@@ -1,0 +1,10 @@
+[package]
+name = "sticky-linux"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glib = "0.18"
+gtk = "0.18"
+libc = "0.2.191"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
