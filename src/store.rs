@@ -229,9 +229,12 @@ impl Store {
         Ok(())
     }
 
-    pub fn set_z(&self, id: i64, z: i64) -> Result<(), StoreError> {
+    /// Stores the stacking order of all open notes in ONE transaction (one disk sync, not one per note).
+    pub fn set_z_all(&self, order: &[i64]) -> Result<(), StoreError> {
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute("UPDATE notes SET z = ?1 WHERE id = ?2", params![z, id])?;
+        for (index, id) in order.iter().enumerate() {
+            tx.execute("UPDATE notes SET z = ?1 WHERE id = ?2", params![index as i64, id])?;
+        }
         tx.commit()?;
         Ok(())
     }

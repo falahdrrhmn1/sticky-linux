@@ -76,7 +76,7 @@ fn persists_across_close_and_reopen() {
         store.update_content(id, "tetap ada", "", 1_001).unwrap();
         store.update_geometry(id, 9, 8, 7, 6).unwrap();
         store.set_color(id, Color::Pink).unwrap();
-        store.set_z(id, 42).unwrap();
+        store.set_z_all(&[id]).unwrap();
         store.set_keep_above(id, true).unwrap();
         store.set_state(id, State::Hidden, 1_002).unwrap();
     }
@@ -86,7 +86,7 @@ fn persists_across_close_and_reopen() {
     assert_eq!(note.content, "tetap ada");
     assert_eq!(note.color, Color::Pink);
     assert_eq!((note.x, note.y, note.w, note.h), (9, 8, 7, 6));
-    assert_eq!(note.z, 42);
+    assert_eq!(note.z, 0);
     assert!(note.keep_above);
     assert_eq!(note.state, State::Hidden);
     assert_eq!(note.created_at, 1_000);
@@ -411,4 +411,17 @@ fn checkpoint_keeps_data_and_shrinks_wal() {
     drop(store);
     let reopened = Store::open(dir.path()).unwrap();
     assert_eq!(reopened.get(id).unwrap().unwrap().content, "tetap ada");
+}
+
+#[test]
+fn stacking_order_saved_in_one_call() {
+    let dir = TestDir::new("zorder");
+    let store = Store::open(dir.path()).unwrap();
+    let a = store.create_note(1, Color::Yellow, 0, 0, 200, 200).unwrap();
+    let b = store.create_note(1, Color::Blue, 0, 0, 200, 200).unwrap();
+    let c = store.create_note(1, Color::Pink, 0, 0, 200, 200).unwrap();
+    store.set_z_all(&[c, a, b]).unwrap();
+    assert_eq!(store.get(c).unwrap().unwrap().z, 0);
+    assert_eq!(store.get(a).unwrap().unwrap().z, 1);
+    assert_eq!(store.get(b).unwrap().unwrap().z, 2);
 }

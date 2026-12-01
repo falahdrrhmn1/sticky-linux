@@ -3,8 +3,13 @@
 # Usage: scripts/install-launcher.sh   (run from the project root, after `cargo build --release`)
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
-bin="$root/target/release/sticky-linux"
-[ -x "$bin" ] || { echo "Binary belum ada: jalankan 'cargo build --release' dulu." >&2; exit 1; }
+built="$root/target/release/sticky-linux"
+[ -x "$built" ] || { echo "Binary belum ada: jalankan 'cargo build --release' dulu." >&2; exit 1; }
+# Install the binary outside target/ so `cargo clean` never breaks the launcher or autostart.
+bin_dir="$HOME/.local/bin"
+mkdir -p "$bin_dir"
+install -m 755 "$built" "$bin_dir/sticky-linux.new" && mv "$bin_dir/sticky-linux.new" "$bin_dir/sticky-linux"
+bin="$bin_dir/sticky-linux"
 
 icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 app_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"

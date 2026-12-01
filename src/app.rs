@@ -25,12 +25,18 @@ pub struct App {
     order: Vec<i64>,
     notes_window: Option<Rc<NotesWindow>>,
     start: Instant,
+    /// Pending deferred save of the stacking order (focus changes are batched).
+    z_source: Option<glib::SourceId>,
 }
 
 impl App {
     fn new(store: Store) -> App {
         let order = match store.list_by_state(State::Open) {
-            Ok(notes) => notes.into_iter().map(|note| note.id).collect(),
+            Ok(mut notes) => {
+                // list_by_state is newest-edit-first (for Saved Notes); stacking needs z order.
+                notes.sort_by_key(|note| (note.z, note.id));
+                notes.into_iter().map(|note| note.id).collect()
+            }
             Err(err) => {
                 eprintln!("sticky-linux: failed to load note list: {err}");
                 Vec::new()
@@ -43,6 +49,7 @@ impl App {
             order,
             notes_window: None,
             start: Instant::now(),
+            z_source: None,
         }
     }
 
@@ -55,23 +62,16 @@ impl App {
     }
 
     fn write_z(&mut self) -> Result<(), StoreError> {
-        let mut first_error = None;
-        let ids: Vec<i64> = self.order.clone();
-        for (index, id) in ids.into_iter().enumerate() {
-            let mut result = self.store.set_z(id, index as i64);
-            if let Err(err) = &result {
-                eprintln!("sticky-linux: failed to save note order {id}: {err}; retrying");
-                result = self.store.set_z(id, index as i64);
-            }
-            if let Err(err) = result
-                && first_error.is_none()
-            {
-                first_error = Some(err);
-            }
+        if let Some(source) = self.z_source.take() {
+            source.remove();
         }
-        match first_error {
-            Some(err) => Err(err),
-            None => Ok(()),
+        let order = self.order.clone();
+        match self.store.set_z_all(&order) {
+            Ok(()) => Ok(()),
+            Err(err) => {
+                eprintln!("sticky-linux: failed to save note order: {err}; retrying");
+                self.store.set_z_all(&order)
+            }
         }
     }
 
@@ -496,7 +496,16 @@ pub fn note_focused(app: &AppRef, id: i64) {
     }
     state.order.retain(|other| *other != id);
     state.order.push(id);
-    state.write_z_now();
+    // Defer the disk write: clicking a note (e.g. to drag it) must not block on fsync.
+    if let Some(source) = state.z_source.take() {
+        source.remove();
+    }
+    let scheduled = app.clone();
+    state.z_source = Some(glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+        let mut state = scheduled.borrow_mut();
+        state.z_source = None;
+        state.write_z_now();
+    }));
 }
 
 pub fn note_configured(app: &AppRef, id: i64, geometry: (i32, i32, i32, i32)) {
@@ -759,6 +768,12 @@ pub fn set_note_keep_above(app: &AppRef, id: i64, keep_above: bool) {
 pub fn request_quit(app: &AppRef) {
     if !confirm_quit_after_flush(app) {
         return;
+    }
+    {
+        let mut state = app.borrow_mut();
+        if state.z_source.is_some() {
+            state.write_z_now();
+        }
     }
     let result = { app.borrow().store.set_meta("clean_shutdown", "1") };
     if let Err(err) = result {
